@@ -1,0 +1,2 @@
+# These files are measured in bytes. Keep the original line endings on every platform.
+src/mnist/programs/*.py -text

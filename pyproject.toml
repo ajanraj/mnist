@@ -1,0 +1,29 @@
+[project]
+name = "mnist"
+version = "0.1.0"
+description = "Self-contained Python classifiers for MNIST, measured in source bytes"
+license = "MIT"
+readme = "README.md"
+authors = [
+    { name = "ajanraj", email = "55903526+ajanraj@users.noreply.github.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+]
+
+[project.scripts]
+mnist = "mnist:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+source-include = ["training/*.py", "training/*.cpp", "tests/*.py", "uv.lock"]
+
+[dependency-groups]
+train = [
+    "scipy==1.18.1",
+]
