@@ -1,0 +1,1 @@
+from pylab import*;d=gradient;p=argmin([*b"@ u(?-h!WYUbra.'QZK1IIffSx{3*}skoQS+&zw;0z&Ss7OM.b%R!o"]**c_[11:21]@irfftn(X*d(d(X))).T[:3,:3].flat)

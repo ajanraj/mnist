@@ -8,16 +8,31 @@ from pylab import*;d=gradient;p=argmin([*b" u@(:&hIWY!Wra./QZK1I-ffSx{3*}skoQS+&
 
 The leading space inside the string is a weight. The program expects a 28 × 28 NumPy `uint8` array named `X` with intensities from 0 to 255. It assigns the predicted digit to `p`.
 
+## Printable finalists
+
+| Program | Source | Weight string | Correct | Accuracy |
+| --- | ---: | ---: | ---: | ---: |
+| [Replace the third weight](src/mnist/programs/printable.py) | 143 B | 54 B | 9,531 | **95.31%** |
+| [Add the input image](src/mnist/programs/add_x.py) | 145 B | 54 B | 9,530 | 95.30% |
+| [Weights found on Apple silicon](src/mnist/programs/mac.py) | 143 B | 54 B | 9,529 | 95.29% |
+
+All three build on Solstice Emporium’s program. Matplotlib’s PyLab exposes NumPy’s `irfftn` directly, saving the four characters in `fft.`. Switching back to `from numpy import*` and `fft.irfftn` makes the first program 147 bytes with the same predictions.
+
+- In the first program, replacing the third weight, a space, with `@` removes the third feature. Its byte value 64 raised to each power from 11 through 20 wraps to zero in 64-bit integer arithmetic.
+- The second keeps the reference weights and adds `X` to the six derivative planes before the transform.
+- The third keeps the original transform and uses a different 54-byte weight string found on an M2 Pro. All three programs work on both x86-64 and Apple silicon.
+
+## Comparison programs
+
 | Program | Source | Weight string | Correct | Accuracy |
 | --- | ---: | ---: | ---: | ---: |
 | [Miles Cranmer](src/mnist/programs/cranmer.py) | 154 B | 57 B | 9,511 | 95.11% |
 | [Solstice Emporium](src/mnist/programs/solstice.py) | 147 B | 54 B | 9,526 | 95.26% |
-| [Printable](src/mnist/programs/printable.py) | 143 B | 54 B | 9,531 | 95.31% |
 | [Control bytes allowed](src/mnist/programs/tiny.py) | 153 B | 54 B | 9,541 | 95.41% |
 
-The first two rows reproduce the reference programs shared by Miles Cranmer and Solstice Emporium. The printable version builds directly on Solstice Emporium’s entry. Matplotlib’s PyLab exposes NumPy’s `irfftn` directly, saving the four characters in `fft.`. Replacing the third weight, a space, with `@` removes the third feature. Its byte value 64 raised to each power from 11 through 20 wraps to zero in 64-bit integer arithmetic. This edit was selected on training data.
+The first two entries reproduce the reference programs shared by Miles Cranmer and Solstice Emporium. The third is our earlier classifier. It exceeds the 149-byte limit and contains control characters.
 
-We measured several finalists on the test set during development. These are observed benchmark scores. The search goal is at least 96% in fewer than 150 printable bytes.
+We fit weights on the first 50,000 training images and used the final 10,000 training images for validation. We also measured several finalists on the official test set during development. The rankings above describe those test results. One image separates each pair of adjacent finalists. The goal is 96% in fewer than 150 printable bytes.
 
 ## Run the comparison
 
@@ -26,9 +41,19 @@ uv run mnist
 uv run python -m unittest discover -s tests
 ```
 
-The first run caches the [Keras MNIST archive](https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz) as `mnist.npz` in the working directory. The loader checks its SHA-256 digest. The benchmark executes all four files as written, one image at a time. The tests check the sizes, correct counts and every prediction of the optional batch implementation.
+The first run caches the [Keras MNIST archive](https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz) as `mnist.npz` in the working directory. The loader checks its SHA-256 digest. The benchmark executes all six files as written, one image at a time. The tests check the sizes, correct counts and every prediction of the optional batch implementation.
 
-Each file is counted exactly as stored, with no trailing newline. For a single batch, use `predict(images, program=PRINTABLE)` from `mnist`. The default `predict(images)` and the optional fast batch implementation both run the 153-byte model.
+Each file is counted exactly as stored, with no trailing newline. Both `predict` and `predict_batch` default to the 143-byte winner. To run the 153-byte model, pass `program=TINY` explicitly.
+
+```python
+from mnist import FINALISTS, load_mnist
+from mnist.batch import predict_batch
+
+images, labels = load_mnist("test")
+for program in FINALISTS:
+    digits = predict_batch(images, program=program)
+    print(program.name, (digits == labels).mean())
+```
 
 ## Inside the 153-byte model
 
@@ -66,7 +91,7 @@ The [Python trainer](training/fit.py) fits a regularized linear classifier on th
 
 The remaining 10,000 training images were used for validation. The 153-byte model scored 95.77% there. No official test images or labels enter this training replay.
 
-Exact replay was verified on Linux with an AMD Ryzen 7 8845HS, GCC 16.2.1, Python 3.14.10, NumPy 2.5.5 and SciPy 1.18.1. The training kernels use AVX-512F. Changes in floating-point evaluation order, BLAS or the C++ shuffle implementation can change the search trajectory. The printable program needs Matplotlib and NumPy. The other three programs require only NumPy.
+Exact replay was verified on Linux with an AMD Ryzen 7 8845HS, GCC 16.2.1, Python 3.14.10, NumPy 2.5.5 and SciPy 1.18.1. The training kernels use AVX-512F. Changes in floating-point evaluation order, BLAS or the C++ shuffle implementation can change the search trajectory. The three printable finalists use Matplotlib and NumPy. The comparison programs require only NumPy.
 
 ## Optional batch inference
 
@@ -74,9 +99,9 @@ Exact replay was verified on Linux with an AMD Ryzen 7 8845HS, GCC 16.2.1, Pytho
 env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python -m mnist.batch
 ```
 
-[`predict_batch(images)`](src/mnist/batch.py) folds the transform and derivatives into precomputed coefficients for pairs of pixels. It rechecks near ties with the original 153-byte file. This trades additional code and memory for throughput and is separate from the size comparison.
+[`predict_batch(images)`](src/mnist/batch.py) folds the transform and derivatives into precomputed coefficients for pairs of pixels. It supports the five 54-weight programs and rechecks near ties with the selected file. This trades additional code and memory for throughput and is separate from the size comparison.
 
-On the same CPU, the median time per image was 129.89 µs for the direct formula with weights already decoded and 4.03 µs for batches, a 32.3× speedup. The benchmark uses the first 4,096 training images, five trials and a single BLAS thread, with setup excluded. Batch predictions agreed with the direct formula on all 60,000 training images and with the literal program on all 10,000 test images.
+The speed benchmark compares the default printable model against its direct NumPy formula with weights already decoded. It uses the first 4,096 training images, five trials and one BLAS thread, with setup excluded. The test suite compares every batch prediction with the corresponding literal file on all 10,000 test images.
 
 ## License and credits
 

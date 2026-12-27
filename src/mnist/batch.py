@@ -1,26 +1,52 @@
-"""Optional batch inference for tiny.py. Only the standalone file counts for size."""
+"""Optional fast inference for the 54-coefficient classifiers."""
 
 from functools import cache
+from pathlib import Path
 from statistics import median
 from timeit import repeat
 
 import numpy as np
 from numpy.typing import NDArray
 
-from mnist import TINY, check_images, load_mnist, predict
+from mnist import (
+    ADD_X,
+    FINALISTS,
+    PRINTABLE,
+    SOLSTICE,
+    TINY,
+    check_images,
+    load_mnist,
+    predict,
+)
 
 
-def _weights() -> NDArray[np.float64]:
-    payload = TINY.read_bytes().split(b'"')[1]
+def _weights(program: Path) -> NDArray[np.float64]:
+    if program not in (*FINALISTS, SOLSTICE, TINY):
+        raise ValueError(
+            "Use predict for programs without a 54-coefficient batch implementation."
+        )
+    payload = program.read_bytes().split(b'"')[1]
     seeds = np.frombuffer(payload, dtype=np.uint8).astype(np.int64)
-    powers = np.arange(7, 17, dtype=np.int64)[:, None]
-    return (seeds**powers % 57).astype(np.float64)
+    start = 7 if program == TINY else 11
+    powers = np.arange(start, start + 10, dtype=np.int64)[:, None]
+    weights = seeds**powers
+    if program == TINY:
+        return (weights % 57).astype(np.float64)
+    # A power-of-two rescaling after int64 overflow preserves the ordering.
+    return weights.astype(np.float64) / 2.0**63
 
 
 @cache
-def _compile() -> tuple[dict[int, NDArray[np.float64]], NDArray[np.float64], float]:
+def _compile(
+    program: Path,
+) -> tuple[
+    dict[int, NDArray[np.float64]],
+    NDArray[np.float64] | None,
+    NDArray[np.float64],
+    float,
+]:
     """Fold the FFT and finite differences into coefficients for pixel pairs."""
-    weights = _weights()
+    weights = _weights(program)
 
     # Apply the transpose of the inverse FFT to all ten classifiers once.
     # The interior frequencies have a conjugate partner at the opposite end.
@@ -51,41 +77,52 @@ def _compile() -> tuple[dict[int, NDArray[np.float64]], NDArray[np.float64], flo
         bands[offset] = np.ascontiguousarray(block, dtype=np.float64)
         magnitude += np.abs(block).sum(axis=0) * 255**2
 
-    # The 488 added before the transform affects only the first feature.
-    bias = 488.0 * weights[:, 0]
-    # Allow for summation error in up to 7 * 784 products per class.
-    tolerance = float(2 * 7 * 784 * np.finfo(float).eps * magnitude.max())
-    return bands, bias, tolerance
+    # The add_x model broadcasts the image across all six derivative planes.
+    linear = None
+    if program == ADD_X:
+        linear = np.ascontiguousarray(filters.sum(axis=(1, 2)).reshape(10, 784).T)
+        magnitude += np.abs(linear).sum(axis=0) * 255
+    # The constant in tiny.py contributes only to the first Fourier coefficient.
+    bias = 488.0 * weights[:, 0] if program == TINY else np.zeros(10)
+    # Count the products in all bands and the optional linear term.
+    terms = (len(bands) + (linear is not None)) * 784
+    tolerance = float(2 * terms * np.finfo(float).eps * magnitude.max())
+    return bands, linear, bias, tolerance
 
 
-def predict_batch(images: NDArray[np.uint8]) -> NDArray[np.intp]:
-    """Score raw uint8 images in batches and recheck near ties with tiny.py."""
+def predict_batch(
+    images: NDArray[np.uint8], *, program: Path = PRINTABLE
+) -> NDArray[np.intp]:
+    """Score raw uint8 images in batches and recheck near ties with the original file."""
     check_images(images)
-    bands, bias, tolerance = _compile()
+    program = program.resolve()
+    bands, linear, bias, tolerance = _compile(program)
     result = np.empty(len(images), dtype=np.intp)
     for start in range(0, len(images), 96):
         batch = images[start : start + 96]
         pixels = batch.reshape(len(batch), 784).astype(np.float64)
         scores = np.broadcast_to(bias, (len(batch), 10)).copy()
+        if linear is not None:
+            scores += pixels @ linear
         for offset, block in bands.items():
             scores += (pixels[:, : 784 - offset] * pixels[:, offset:]) @ block
         labels = scores.argmin(axis=1)
         scores.partition(1, axis=1)
         close = scores[:, 1] - scores[:, 0] <= tolerance
         if close.any():
-            labels[close] = predict(batch[close])
+            labels[close] = predict(batch[close], program=program)
         result[start : start + len(batch)] = labels
     return result
 
 
 if __name__ == "__main__":
     images = load_mnist("train")[0][:4096]
-    weights = _weights()
+    weights = _weights(PRINTABLE)
 
     def direct() -> NDArray[np.intp]:
         labels = np.empty(len(images), dtype=np.intp)
         for i, x in enumerate(images):
-            features = np.fft.irfftn(x * np.gradient(np.gradient(x)) + 488)
+            features = np.fft.irfftn(x * np.gradient(np.gradient(x)))
             labels[i] = np.argmin(weights @ features.T[:3, :3].flat)
         return labels
 

@@ -13,10 +13,13 @@ from numpy.typing import NDArray
 
 URL = "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz"
 SHA256 = "731c5ac602752760c8e48fbffcf8c3b850d9dc2a2aedcf2cc48468fc17b673d1"
-PROGRAMS = Path(__file__).with_name("programs")
+PROGRAMS = Path(__file__).resolve().with_name("programs")
 REFERENCE = PROGRAMS / "cranmer.py"
 SOLSTICE = PROGRAMS / "solstice.py"
 PRINTABLE = PROGRAMS / "printable.py"
+ADD_X = PROGRAMS / "add_x.py"
+MAC = PROGRAMS / "mac.py"
+FINALISTS = (PRINTABLE, ADD_X, MAC)
 TINY = PROGRAMS / "tiny.py"
 
 
@@ -51,7 +54,9 @@ def check_images(images: NDArray[np.uint8]) -> None:
         raise ValueError("Expected a batch of 28 × 28 uint8 images.")
 
 
-def predict(images: NDArray[np.uint8], *, program: Path = TINY) -> NDArray[np.intp]:
+def predict(
+    images: NDArray[np.uint8], *, program: Path = PRINTABLE
+) -> NDArray[np.intp]:
     """Run a trusted classifier script in a fresh namespace for each image."""
     check_images(images)
     predictions = np.empty(len(images), dtype=np.intp)
@@ -66,7 +71,7 @@ def predict(images: NDArray[np.uint8], *, program: Path = TINY) -> NDArray[np.in
 def main() -> None:
     images, labels = load_mnist("test")
 
-    for path in (REFERENCE, SOLSTICE, PRINTABLE, TINY):
+    for path in (*FINALISTS, SOLSTICE, REFERENCE, TINY):
         size = path.stat().st_size
         matches = predict(images, program=path) == labels
         correct = np.count_nonzero(matches)
