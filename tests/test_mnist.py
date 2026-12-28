@@ -24,6 +24,7 @@ class ClassifierTests(unittest.TestCase):
                 source = program.read_bytes()
                 self.assertLess(len(source), 150)
                 self.assertTrue(all(32 <= byte <= 126 for byte in source))
+                self.assertTrue(source.startswith(b"from numpy import*;"))
 
     def test_official_benchmark(self) -> None:
         images, labels = load_mnist("test")
@@ -31,9 +32,9 @@ class ClassifierTests(unittest.TestCase):
         for program, size, correct in (
             (REFERENCE, 154, 9_511),
             (SOLSTICE, 147, 9_526),
-            (PRINTABLE, 143, 9_531),
-            (ADD_X, 145, 9_530),
-            (MAC, 143, 9_529),
+            (PRINTABLE, 147, 9_531),
+            (ADD_X, 149, 9_530),
+            (MAC, 147, 9_529),
             (TINY, 153, 9_541),
         ):
             with self.subTest(program=program.name):

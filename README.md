@@ -1,26 +1,28 @@
-# MNIST in 143 printable bytes
+# MNIST in 147 bytes of NumPy
 
-[`printable.py`](src/mnist/programs/printable.py) gets **9,531 of 10,000** official MNIST test images right. The complete file uses only printable ASCII and includes its import, weights, feature extraction and prediction.
+[`printable.py`](src/mnist/programs/printable.py) gets **9,531 of 10,000** official MNIST test images right. The 147 bytes include the NumPy import, all 54 weight bytes, feature extraction and prediction. Compared with Miles Cranmer’s 154-byte program, that saves seven bytes and gets 20 more images right.
 
 ```python
-from pylab import*;d=gradient;p=argmin([*b" u@(:&hIWY!Wra./QZK1I-ffSx{3*}skoQS+&zwO0z&SsG}].b%Sv~"]**c_[11:21]@irfftn(X*d(d(X))).T[:3,:3].flat)
+from numpy import*
+d=gradient
+p=argmin([*b" u@(:&hIWY!Wra./QZK1I-ffSx{3*}skoQS+&zwO0z&SsG}].b%Sv~"]**c_[11:21]@fft.irfftn(X*d(d(X))).T[:3,:3].flat)
 ```
 
-The leading space inside the string is a weight. The program expects a 28 × 28 NumPy `uint8` array named `X` with intensities from 0 to 255. It assigns the predicted digit to `p`.
+Keep the leading space inside the string. Supply one unmodified 28 × 28 NumPy `uint8` image named `X` with values from 0 to 255. The result is `p`. The file uses two semicolons in place of the two line breaks shown above so every source byte is printable ASCII. Both forms are 147 bytes with no final newline.
 
 ## Printable finalists
 
 | Program | Source | Weight string | Correct | Accuracy |
 | --- | ---: | ---: | ---: | ---: |
-| [Replace the third weight](src/mnist/programs/printable.py) | 143 B | 54 B | 9,531 | **95.31%** |
-| [Add the input image](src/mnist/programs/add_x.py) | 145 B | 54 B | 9,530 | 95.30% |
-| [Weights found on Apple silicon](src/mnist/programs/mac.py) | 143 B | 54 B | 9,529 | 95.29% |
+| [Replace the third weight](src/mnist/programs/printable.py) | 147 B | 54 B | 9,531 | **95.31%** |
+| [Add the input image](src/mnist/programs/add_x.py) | 149 B | 54 B | 9,530 | 95.30% |
+| [Weights found on Apple silicon](src/mnist/programs/mac.py) | 147 B | 54 B | 9,529 | 95.29% |
 
-All three build on Solstice Emporium’s program. Matplotlib’s PyLab exposes NumPy’s `irfftn` directly, saving the four characters in `fft.`. Switching back to `from numpy import*` and `fft.irfftn` makes the first program 147 bytes with the same predictions.
+All three use the 3 × 3 slice from Solstice Emporium’s program. The files run with NumPy alone.
 
-- In the first program, replacing the third weight, a space, with `@` removes the third feature. Its byte value 64 raised to each power from 11 through 20 wraps to zero in 64-bit integer arithmetic.
-- The second keeps the reference weights and adds `X` to the six derivative planes before the transform.
-- The third keeps the original transform and uses a different 54-byte weight string found on an M2 Pro. All three programs work on both x86-64 and Apple silicon.
+- The first changes the third weight from a space to `@`. Its byte value 64 raised to each power from 11 through 20 wraps to zero in 64-bit integer arithmetic. This removes one feature. On the test set, 13 predictions change. Six 1s become correct, one 6 becomes incorrect and six other images get a different wrong answer.
+- The second keeps the 147-byte reference weights and adds `X` to the six derivative planes before the transform.
+- The third uses a different weight string found on an M2 Pro.
 
 ## Comparison programs
 
@@ -32,7 +34,7 @@ All three build on Solstice Emporium’s program. Matplotlib’s PyLab exposes N
 
 The first two entries reproduce the reference programs shared by Miles Cranmer and Solstice Emporium. The third is our earlier classifier. It exceeds the 149-byte limit and contains control characters.
 
-We fit weights on the first 50,000 training images and used the final 10,000 training images for validation. We also measured several finalists on the official test set during development. The rankings above describe those test results. One image separates each pair of adjacent finalists. The goal is 96% in fewer than 150 printable bytes.
+We used the first 50,000 training images for fitting and the last 10,000 for validation. Some variants start with published weights. We evaluated several finalists on the official test set during development, so the ranking reflects those comparisons. One image separates each pair of adjacent finalists. The goal is 96% in fewer than 150 printable bytes.
 
 ## Run the comparison
 
@@ -43,7 +45,7 @@ uv run python -m unittest discover -s tests
 
 The first run caches the [Keras MNIST archive](https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz) as `mnist.npz` in the working directory. The loader checks its SHA-256 digest. The benchmark executes all six files as written, one image at a time. The tests check the sizes, correct counts and every prediction of the optional batch implementation.
 
-Each file is counted exactly as stored, with no trailing newline. Both `predict` and `predict_batch` default to the 143-byte winner. To run the 153-byte model, pass `program=TINY` explicitly.
+Each file is counted exactly as stored, with no trailing newline. Both `predict` and `predict_batch` default to `printable.py`. To run the 153-byte model, pass `program=TINY` explicitly.
 
 ```python
 from mnist import FINALISTS, load_mnist
@@ -91,7 +93,7 @@ The [Python trainer](training/fit.py) fits a regularized linear classifier on th
 
 The remaining 10,000 training images were used for validation. The 153-byte model scored 95.77% there. No official test images or labels enter this training replay.
 
-Exact replay was verified on Linux with an AMD Ryzen 7 8845HS, GCC 16.2.1, Python 3.14.10, NumPy 2.5.5 and SciPy 1.18.1. The training kernels use AVX-512F. Changes in floating-point evaluation order, BLAS or the C++ shuffle implementation can change the search trajectory. The three printable finalists use Matplotlib and NumPy. The comparison programs require only NumPy.
+Exact replay was verified on Linux with an AMD Ryzen 7 8845HS, GCC 16.2.1, Python 3.14.10, NumPy 2.5.5 and SciPy 1.18.1. The training kernels use AVX-512F. Changes in floating-point evaluation order, BLAS or the C++ shuffle implementation can change the search trajectory.
 
 ## Optional batch inference
 
